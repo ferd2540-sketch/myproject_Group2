@@ -1,0 +1,119 @@
+<?php
+require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/db.php';
+
+if (isLoggedIn()) {
+    redirect('index.php');
+}
+
+try {
+    $conn = connectDatabase();
+} catch (Exception $e) {
+    $dbError = $e->getMessage();
+}
+
+$errorMessage = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = trim($_POST['username'] ?? '');
+    $password = trim($_POST['password'] ?? '');
+
+    if ($username === '' || $password === '') {
+        $errorMessage = 'กรุณากรอก username และ password';
+    } else {
+        $hasDb = isset($conn) && $conn instanceof mysqli;
+
+        if ($hasDb) {
+            $stmt = $conn->prepare('SELECT id, username, password FROM member WHERE username = ?');
+            if ($stmt) {
+                $stmt->bind_param('s', $username);
+                $stmt->execute();
+                $result = $stmt->get_result();
+
+                if ($result && $result->num_rows === 1) {
+                    $user = $result->fetch_assoc();
+
+                    if ($user['password'] === $password) {
+                        $_SESSION['user_id'] = $user['id'];
+                        $_SESSION['username'] = $user['username'];
+                        setRememberMeCookie($username);
+                        redirect('index.php');
+                    } else {
+                        $errorMessage = 'รหัสผ่านไม่ถูกต้อง';
+                    }
+                } else {
+                    $errorMessage = 'ไม่พบผู้ใช้นี้ในระบบ';
+                }
+
+                $stmt->close();
+            } else {
+                $errorMessage = 'เกิดข้อผิดพลาดภายในระบบ';
+            }
+        } else {
+            $fallbackAdmins = [
+                'Piyakorn' => '0001',
+                'Wuttipat' => '0002',
+                'Tanutan' => '0003',
+            ];
+
+            if (isset($fallbackAdmins[$username]) && $fallbackAdmins[$username] === $password) {
+                $fallbackIds = ['Piyakorn' => 1, 'Wuttipat' => 2, 'Tanutan' => 3];
+                $_SESSION['user_id'] = $fallbackIds[$username];
+                $_SESSION['username'] = $username;
+                setRememberMeCookie($username);
+                redirect('admin_manage.php');
+            } else {
+                $errorMessage = 'ไม่สามารถเชื่อมต่อฐานข้อมูล และข้อมูลผู้ใช้ไม่ถูกต้อง';
+            }
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>เข้าสู่ระบบ - กลุ่ม MyProject</title>
+    <link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="login-page">
+    <?php include __DIR__ . '/navbar.php'; ?>
+
+    <div class="container">
+        <div class="login-card-container">
+            <!-- ฝั่งซ้าย: แบนเนอร์ต้อนรับ -->
+            <div class="login-left-banner">
+                <h2>WELCOME</h2>
+                <p>ระบบสารสนเทศและรับสมัครงานนักการภารโรง วิทยาลัยอาชีวศึกษานครศรีธรรมราช ยินดีต้อนรับทุกท่านเข้าสู่ระบบ</p>
+            </div>
+
+            <!-- ฝั่งขวา: ฟอร์มเข้าสู่ระบบ -->
+            <div class="login-right-form">
+                <h2>Sign in</h2>
+                <p class="subtitle">กรุณากรอกข้อมูลเพื่อเข้าสู่ระบบ</p>
+
+                <?php if ($errorMessage): ?>
+                    <div class="alert alert-error"><?= htmlspecialchars($errorMessage) ?></div>
+                <?php endif; ?>
+
+                <form method="POST" action="login.php">
+                    <label>
+                        ชื่อผู้ใช้
+                        <input type="text" name="username" value="<?= isset($_COOKIE['remember_user']) ? htmlspecialchars($_COOKIE['remember_user']) : '' ?>" placeholder="กรอกชื่อผู้ใช้" required>
+                    </label>
+                    <label>
+                        รหัสผ่าน
+                        <input type="password" name="password" placeholder="กรอกรหัสผ่าน" required>
+                    </label>
+                    <label class="radio-item">
+                        <input type="checkbox" name="remember_me">
+                        จดจำการเข้าสู่ระบบ
+                    </label>
+                    <button type="submit">Sign in</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
